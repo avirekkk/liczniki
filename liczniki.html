@@ -280,9 +280,14 @@ const REFRESH_MINUTES = 2;      // ok. 2 200 z 10 000 dziennych jednostek limitu
 const CELEBRATION_SECONDS = 12; // jak długo trwa animacja kamienia milowego
 const NIGHT_FROM = 23, NIGHT_TO = 7; // tryb nocny: od 23:00 do 7:00
 const NIGHT_DIM = 0.8;               // jak mocno przyciemniać (0 = wcale, 1 = czarny ekran)
+const SOUND_ON = true;               // dźwięki: true = włączone, false = wyłączone
+const SOUND_VOLUME = 0.6;            // głośność dźwięków od 0 do 1
+const SOUND_EVERY_SUB = true;        // krótkie "dzyń" przy każdym nowym subie
+const SOUND_AT_NIGHT = true;         // czy grać dźwięki w trybie nocnym
 // Tryby testowe:  ?demo=1  – udawane liczby, które same rosną i przekraczają progi
 //                 ?test=1000 – od razu pokazuje animację dla 1 000 subów
 //                 ?night=1 – wymusza tryb nocny (do sprawdzenia)
+//                 ?sound=1 – gra dźwięki także w nocy (do sprawdzenia)
 // ======================================================
 
 const params = new URLSearchParams(location.search);
@@ -368,6 +373,7 @@ function renderOdo(el, value) {
 }
 
 function bump(card, diff) {
+  if (diff > 0 && SOUND_EVERY_SUB && !celebrating) sound.coin();
   card.classList.add("bump");
   setTimeout(() => card.classList.remove("bump"), 700);
   const p = document.createElement("div");
@@ -440,6 +446,84 @@ function drawSpark(card, hist) {
   svg.querySelector(".area").setAttribute("d", d + " V30 H" + x(pts[0][0]).toFixed(2) + " Z");
 }
 
+// ---------- dźwięki (generowane w przeglądarce, bez plików) ----------
+const sound = (() => {
+  let ctx = null, master = null;
+  function init() {
+    if (ctx) return ctx;
+    try {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      master = ctx.createGain(); master.gain.value = SOUND_VOLUME;
+      const comp = ctx.createDynamicsCompressor();
+      master.connect(comp); comp.connect(ctx.destination);
+    } catch (e) { ctx = null; }
+    return ctx;
+  }
+  function allowed() { return SOUND_ON && (SOUND_AT_NIGHT || params.has("sound") || !isNight()) && init(); }
+  function tone(freq, start, dur, type, vol, slideTo) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type || "sine";
+    o.frequency.setValueAtTime(freq, start);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, start + dur);
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.exponentialRampToValueAtTime(vol, start + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    o.connect(g); g.connect(master);
+    o.start(start); o.stop(start + dur + 0.05);
+  }
+  function whoosh(start, dur, vol) {
+    const len = Math.floor(ctx.sampleRate * dur), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 0.8;
+    f.frequency.setValueAtTime(300, start); f.frequency.exponentialRampToValueAtTime(6000, start + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, start); g.gain.exponentialRampToValueAtTime(vol, start + dur * 0.8);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    src.connect(f); f.connect(g); g.connect(master); src.start(start);
+  }
+  return {
+    unlock() { if (init() && ctx.resume) ctx.resume(); },
+    // "dzyń" przy nowym subie
+    coin() {
+      if (!allowed()) return;
+      ctx.resume && ctx.resume();
+      const t = ctx.currentTime + 0.02;
+      tone(1318.5, t, 0.12, "triangle", 0.35);
+      tone(1975.5, t + 0.08, 0.45, "triangle", 0.3);
+      tone(3951, t + 0.08, 0.3, "sine", 0.05);
+    },
+    // fanfara przy kamieniu milowym
+    fanfare(level) {
+      if (!allowed()) return;
+      ctx.resume && ctx.resume();
+      const t = ctx.currentTime + 0.05;
+      whoosh(t, 0.9, 0.25);
+      const base = 523.25; // C5
+      const notes = [0, 4, 7, 12, 16]; // C E G C E
+      notes.forEach((n, i) => {
+        const f = base * Math.pow(2, n / 12), st = t + 0.8 + i * 0.11;
+        tone(f, st, 0.35, "square", 0.06);
+        tone(f, st, 0.4, "triangle", 0.22);
+      });
+      // akord końcowy, większy próg = bogatszy akord
+      const chord = [0, 4, 7, 12].concat(level >= 1000 ? [16, 19] : []).concat(level >= 10000 ? [24] : []);
+      const ct = t + 0.8 + notes.length * 0.11 + 0.05;
+      chord.forEach(n => {
+        const f = base * Math.pow(2, n / 12);
+        tone(f, ct, 2.6, "triangle", 0.16);
+        tone(f * 1.004, ct, 2.6, "sawtooth", 0.025);
+      });
+      // błyski
+      for (let k = 0; k < 8; k++) tone(2093 * Math.pow(2, (k % 4) / 12 * 3), ct + 0.15 + k * 0.12, 0.25, "sine", 0.06);
+      tone(65.4, ct, 1.6, "sine", 0.4, 40); // bum
+    }
+  };
+})();
+
+// na komputerze przeglądarka wpuszcza dźwięk dopiero po kliknięciu w stronę
+document.addEventListener("click", () => sound.unlock());
+
 // ---------- celebracja ----------
 const queue = [];
 let celebrating = false;
@@ -458,6 +542,7 @@ function nextCelebration() {
   $("celSub").querySelector("b").textContent = item.info.title;
   ov.classList.remove("on"); void ov.offsetWidth; ov.classList.add("on");
   confetti.start([t.c1, t.c2, "#ffffff"]);
+  sound.fanfare(item.m);
   setTimeout(() => confetti.burst(), 1600);
   setTimeout(() => confetti.burst(), 3400);
   setTimeout(() => {
@@ -598,11 +683,11 @@ function tick() {
 setInterval(tick, 1000);
 
 // tryb nocny
-function nightCheck() {
+function isNight() {
   const h = new Date().getHours();
-  const night = params.has("night") || (NIGHT_FROM > NIGHT_TO ? (h >= NIGHT_FROM || h < NIGHT_TO) : (h >= NIGHT_FROM && h < NIGHT_TO));
-  $("night").style.opacity = night ? NIGHT_DIM : 0;
+  return params.has("night") || (NIGHT_FROM > NIGHT_TO ? (h >= NIGHT_FROM || h < NIGHT_TO) : (h >= NIGHT_FROM && h < NIGHT_TO));
 }
+function nightCheck() { $("night").style.opacity = isNight() ? NIGHT_DIM : 0; }
 nightCheck(); setInterval(nightCheck, 60 * 1000);
 
 refresh().then(() => {
