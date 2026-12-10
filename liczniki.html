@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liczniki subskrypcji</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: #06060b;
+    color: #f4f4f8;
+    font-family: "Google Sans", "Roboto", "Segoe UI", system-ui, sans-serif;
+    overflow: hidden;
+    cursor: none;
+    position: relative;
+  }
+
+  /* ---------- tło: wolno płynące plamy światła ---------- */
+  .blob {
+    position: absolute;
+    width: 70vw; height: 70vw;
+    border-radius: 50%;
+    pointer-events: none;
+    opacity: .55;
+  }
+  .blob.b1 { background: radial-gradient(circle, rgba(255,40,80,.35) 0%, rgba(255,40,80,0) 60%); top: -35vw; left: -20vw; animation: drift1 38s ease-in-out infinite alternate; }
+  .blob.b2 { background: radial-gradient(circle, rgba(110,80,255,.32) 0%, rgba(110,80,255,0) 60%); bottom: -40vw; right: -20vw; animation: drift2 44s ease-in-out infinite alternate; }
+  .blob.b3 { background: radial-gradient(circle, rgba(0,200,255,.16) 0%, rgba(0,200,255,0) 60%); top: 10vh; left: 30vw; animation: drift1 52s ease-in-out infinite alternate-reverse; }
+  @keyframes drift1 { to { transform: translate(18vw, 10vh) scale(1.15); } }
+  @keyframes drift2 { to { transform: translate(-16vw, -8vh) scale(1.1); } }
+
+  /* ---------- karty ---------- */
+  .grid {
+    position: relative; z-index: 2;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2vw;
+    padding: 4vh 3vw 0;
+    height: calc(100% - 8.5vh);
+  }
+  .card {
+    --c1: #c0c6d0; --c2: #ffffff;
+    position: relative;
+    border-radius: 2.4vw;
+    background: linear-gradient(165deg, rgba(255,255,255,.075), rgba(255,255,255,.015) 60%);
+    border: 1px solid rgba(255,255,255,.08);
+    box-shadow: 0 2vw 4vw rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.08);
+    display: flex; flex-direction: column; align-items: center;
+    padding: 3.2vh 1.6vw 2.6vh;
+    overflow: hidden;
+    transition: transform .5s cubic-bezier(.2,1.4,.4,1);
+  }
+  .card::before { /* kolorowa linia u góry */
+    content: ""; position: absolute; top: 0; left: 15%; right: 15%; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--c1), var(--c2), var(--c1), transparent);
+    opacity: .9;
+  }
+  .card::after { /* poświata przy nowym subie */
+    content: ""; position: absolute; inset: 0; border-radius: inherit;
+    box-shadow: inset 0 0 3vw var(--c1);
+    opacity: 0; transition: opacity 1.2s;
+    pointer-events: none;
+  }
+  .card.bump { transform: scale(1.025); }
+  .card.bump::after { opacity: .55; transition: opacity .2s; }
+
+  .ring {
+    position: relative;
+    width: 10.5vw; height: 10.5vw;
+    border-radius: 50%;
+    padding: .35vw;
+    margin-bottom: 2vh;
+  }
+  .ring::before {
+    content: ""; position: absolute; inset: 0; border-radius: 50%;
+    background: conic-gradient(from 0deg, var(--c1), var(--c2), transparent 40%, var(--c1) 70%, var(--c2), var(--c1));
+    animation: spin 7s linear infinite;
+  }
+  .ring::after {
+    content: ""; position: absolute; inset: -1.2vw; border-radius: 50%;
+    background: radial-gradient(circle, var(--c1) 0%, transparent 65%);
+    opacity: .22; z-index: -1;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .avatar {
+    position: relative; z-index: 1;
+    width: 100%; height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    background: #1d1d28;
+    border: .3vw solid #0d0d14;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 4vw; font-weight: 700; color: #fff;
+  }
+  .name {
+    font-size: 2.1vw; font-weight: 600;
+    max-width: 100%;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .tier {
+    margin-top: .8vh;
+    font-size: 1.05vw; font-weight: 700; letter-spacing: .3vw;
+    padding: .35vh 1vw;
+    border-radius: 3vw;
+    color: #0b0b10;
+    background: linear-gradient(90deg, var(--c1), var(--c2));
+  }
+
+  /* licznik przewijany cyframi */
+  .odo {
+    margin-top: 3.5vh;
+    display: flex; align-items: flex-start;
+    font-size: 7.6vw; font-weight: 800;
+    line-height: 1.12; height: 1.12em;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.15vw;
+  }
+  .digit { display: inline-block; height: 1.12em; overflow: hidden; }
+  .strip { display: block; transition: transform 1.6s cubic-bezier(.16,1,.3,1); }
+  .strip span, .sep {
+    display: block; height: 1.12em;
+    background: linear-gradient(180deg, #ffffff 30%, var(--c2) 75%, var(--c1));
+    -webkit-background-clip: text; background-clip: text;
+    color: transparent;
+  }
+  .sep { display: inline-block; width: .22em; }
+  .label { font-size: 1.2vw; letter-spacing: .45vw; color: #8b8b9c; margin-top: 1vh; }
+
+  .today {
+    margin-top: 2.6vh;
+    font-size: 1.6vw; font-weight: 600;
+    min-height: 2.2vw;
+    color: #6f6f80;
+  }
+  .today.pos { color: #3ddc84; }
+  .today.neg { color: #ff5d6c; }
+
+  .spark { width: 86%; height: 9vh; margin-top: auto; overflow: visible; filter: drop-shadow(0 0 .6vw var(--c1)); }
+  .spark path { transition: d 1.5s; }
+  .spark-label { width: 86%; text-align: right; font-size: .95vw; color: #505060; letter-spacing: .15vw; margin-top: .3vh; }
+  .progress { width: 86%; margin-top: 2.2vh; }
+  .bar { height: .75vh; border-radius: 1vh; background: rgba(255,255,255,.08); overflow: hidden; }
+  .fill {
+    height: 100%; width: 0;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--c1), var(--c2));
+    box-shadow: 0 0 1vw var(--c1);
+    transition: width 2s cubic-bezier(.16,1,.3,1);
+    position: relative; overflow: hidden;
+  }
+  .fill::after {
+    content: ""; position: absolute; top: 0; bottom: 0; width: 40%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent);
+    animation: shine 3.5s ease-in-out infinite;
+  }
+  @keyframes shine { from { left: -40%; } to { left: 140%; } }
+  .ptext {
+    display: flex; justify-content: space-between;
+    margin-top: .9vh;
+    font-size: 1.15vw; color: #8b8b9c; letter-spacing: .05vw;
+  }
+  .ptext b { color: #dcdce6; font-weight: 600; }
+  .stats { margin-top: 1.2vh; font-size: 1.1vw; color: #5f5f70; }
+
+  .plus {
+    position: absolute; top: 46%; left: 50%;
+    font-size: 3vw; font-weight: 800; color: var(--c2);
+    text-shadow: 0 0 1.5vw var(--c1);
+    pointer-events: none;
+    animation: floatUp 2.4s ease-out forwards;
+  }
+  @keyframes floatUp {
+    0% { opacity: 0; transform: translate(-50%, 0) scale(.6); }
+    15% { opacity: 1; transform: translate(-50%, -2vh) scale(1.1); }
+    100% { opacity: 0; transform: translate(-50%, -14vh) scale(1); }
+  }
+
+  .status {
+    position: absolute; z-index: 2; bottom: 1.4vh; left: 0; right: 0;
+    display: flex; flex-direction: column; align-items: center; gap: .7vh;
+    font-size: 1.15vw; color: #6a6a7a; letter-spacing: .12vw;
+    font-variant-numeric: tabular-nums;
+  }
+  .status b { color: #b9b9c8; font-weight: 600; }
+  .status.err #stText { color: #ff9f43; }
+  .cd { width: 14vw; height: 2px; border-radius: 2px; background: rgba(255,255,255,.07); overflow: hidden; }
+  .cd-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #ff2d55, #a78bfa); transform-origin: left; }
+  .status.loading .cd-fill { animation: load 1s ease-in-out infinite; }
+  @keyframes load { 0% { transform: translateX(-100%) scaleX(.4); } 100% { transform: translateX(250%) scaleX(.4); } }
+
+  #night {
+    position: absolute; inset: 0; z-index: 20;
+    background: #000; opacity: 0; pointer-events: none;
+    transition: opacity 20s ease;
+  }
+  .status .day { color: #3ddc84; font-weight: 700; }
+  .status .day.neg { color: #ff5d6c; }
+  .status .day.zero { color: #8b8b9c; }
+
+  /* ---------- celebracja kamienia milowego ---------- */
+  #celebrate {
+    position: absolute; inset: 0; z-index: 10;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 50%, rgba(12,12,20,.96), rgba(3,3,6,.99) 70%);
+    opacity: 0; visibility: hidden;
+    transition: opacity .8s, visibility 0s .8s;
+  }
+  #celebrate.on { opacity: 1; visibility: visible; transition: opacity .6s; }
+  #confetti { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .rays {
+    position: absolute; width: 140vw; height: 140vw;
+    background: repeating-conic-gradient(from 0deg, var(--c1) 0deg 4deg, transparent 4deg 18deg);
+    opacity: .1;
+    -webkit-mask: radial-gradient(circle, #000 0%, transparent 55%);
+            mask: radial-gradient(circle, #000 0%, transparent 55%);
+    animation: spin 30s linear infinite;
+  }
+  .cel {
+    position: relative; text-align: center;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  #celebrate.on .cel > * { animation: popIn .9s cubic-bezier(.2,1.5,.4,1) both; }
+  #celebrate.on .cel > *:nth-child(2) { animation-delay: .15s; }
+  #celebrate.on .cel > *:nth-child(3) { animation-delay: .35s; }
+  #celebrate.on .cel > *:nth-child(4) { animation-delay: .55s; }
+  @keyframes popIn { from { opacity: 0; transform: scale(.4) translateY(4vh); } to { opacity: 1; transform: none; } }
+  .cel-avatar {
+    width: 11vw; height: 11vw; border-radius: 50%;
+    object-fit: cover;
+    border: .4vw solid var(--c1);
+    box-shadow: 0 0 4vw var(--c1);
+    background: #1d1d28;
+  }
+  .cel-kicker {
+    margin-top: 3vh;
+    font-size: 1.6vw; font-weight: 700; letter-spacing: .7vw;
+    color: var(--c2);
+  }
+  .cel-num {
+    font-size: 15vw; font-weight: 900; line-height: 1;
+    letter-spacing: -.4vw;
+    background: linear-gradient(100deg, var(--c1) 20%, #fff 45%, var(--c2) 55%, var(--c1) 80%);
+    background-size: 250% 100%;
+    -webkit-background-clip: text; background-clip: text;
+    color: transparent;
+    filter: drop-shadow(0 0 2.5vw var(--c1));
+    animation: popIn .9s cubic-bezier(.2,1.5,.4,1) .35s both, sweep 3s linear 1.2s infinite !important;
+  }
+  @keyframes sweep { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+  .cel-sub { margin-top: 1vh; font-size: 2.4vw; color: #d8d8e2; }
+  .cel-sub b { color: #fff; }
+</style>
+</head>
+<body>
+<div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+
+
+<div class="grid" id="grid"></div>
+<div class="status" id="status"><span id="stText">Ładowanie…</span><div class="cd"><div class="cd-fill" id="cdFill"></div></div></div>
+
+<div id="night"></div>
+<div id="celebrate">
+  <canvas id="confetti"></canvas>
+  <div class="rays"></div>
+  <div class="cel">
+    <img class="cel-avatar" id="celAvatar" alt="">
+    <div class="cel-kicker">NOWY KAMIEŃ MILOWY</div>
+    <div class="cel-num" id="celNum">1 000</div>
+    <div class="cel-sub" id="celSub">subskrypcji</div>
+  </div>
+</div>
+
+<script>
+// ===================== USTAWIENIA =====================
+// Klucz API YouTube (albo podaj w adresie: liczniki.html?key=TWOJ_KLUCZ)
+const API_KEY_IN_FILE = "AIzaSyAccoQHNnqrQdw-_3zgOrFFUbn7RCYLSNg";
+const HANDLES = ["@avirekk", "@knockonscience", "@blockytalesdaily"];
+const REFRESH_MINUTES = 2;      // ok. 2 200 z 10 000 dziennych jednostek limitu
+const CELEBRATION_SECONDS = 12; // jak długo trwa animacja kamienia milowego
+const NIGHT_FROM = 23, NIGHT_TO = 7; // tryb nocny: od 23:00 do 7:00
+const NIGHT_DIM = 0.8;               // jak mocno przyciemniać (0 = wcale, 1 = czarny ekran)
+// Tryby testowe:  ?demo=1  – udawane liczby, które same rosną i przekraczają progi
+//                 ?test=1000 – od razu pokazuje animację dla 1 000 subów
+//                 ?night=1 – wymusza tryb nocny (do sprawdzenia)
+// ======================================================
+
+const params = new URLSearchParams(location.search);
+const DEMO = params.has("demo");
+const API_KEY = params.get("key") || API_KEY_IN_FILE;
+const MILESTONES = [];
+for (let m = 10; m <= 1e9; m *= 10) MILESTONES.push(m);
+
+const TIERS = [
+  { min: 0,      name: "BRĄZ",    c1: "#c9773a", c2: "#ffc58f" },
+  { min: 100,    name: "SREBRO",  c1: "#9aa6b8", c2: "#f4f7fb" },
+  { min: 1000,   name: "ZŁOTO",   c1: "#e7a915", c2: "#ffeaa0" },
+  { min: 10000,  name: "DIAMENT", c1: "#38c8ff", c2: "#c4a8ff" },
+  { min: 100000, name: "RUBIN",   c1: "#ff2d55", c2: "#ffb199" },
+];
+const tierFor = n => TIERS.filter(t => n >= t.min).pop();
+
+const $ = id => document.getElementById(id);
+const grid = $("grid"), statusEl = $("status"), stText = $("stText"), cdFill = $("cdFill");
+const group = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+
+// ---------- pamięć przeglądarki (przetrwa przeładowanie strony) ----------
+const STORE_KEY = DEMO ? "liczniki_demo" : "liczniki_v2";
+function load() { if (DEMO) return {}; try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; } }
+function save(s) { if (DEMO) return; try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) {} }
+const store = load();
+store.last = store.last || {};
+const todayStr = () => new Date().toISOString().slice(0, 10);
+if (store.date !== todayStr()) { store.date = todayStr(); store.dayStart = {}; }
+store.dayStart = store.dayStart || {};
+
+const live = {}; // aktualne wartości na ekranie
+
+// ---------- budowa kart ----------
+HANDLES.forEach((h, i) => {
+  const c = document.createElement("div");
+  c.className = "card"; c.id = "card" + i;
+  c.innerHTML =
+    '<div class="ring"><img class="avatar" alt=""></div>' +
+    '<div class="name">' + h + '</div>' +
+    '<div class="tier">—</div>' +
+    '<div class="odo"></div>' +
+    '<div class="label">SUBSKRYPCJI</div>' +
+    '<div class="today"></div>' +
+    '<svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none"><defs><linearGradient id="sg' + i + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--c1)" stop-opacity=".45"/><stop offset="1" stop-color="var(--c1)" stop-opacity="0"/></linearGradient></defs><path class="area" fill="url(#sg' + i + ')"/><path class="line" fill="none" stroke="var(--c2)" stroke-width="1.2" vector-effect="non-scaling-stroke"/></svg>' +
+    '<div class="spark-label">ostatnie 24 h</div>' +
+    '<div class="progress"><div class="bar"><div class="fill"></div></div>' +
+    '<div class="ptext"><span>do <b class="next">—</b></span><span class="pct"></span></div></div>' +
+    '<div class="stats"></div>';
+  grid.appendChild(c);
+});
+
+function setTier(card, n) {
+  const t = tierFor(n);
+  card.style.setProperty("--c1", t.c1);
+  card.style.setProperty("--c2", t.c2);
+  card.querySelector(".tier").textContent = t.name;
+}
+
+// licznik z przewijanymi cyframi
+function renderOdo(el, value) {
+  const str = group(value);
+  if (el.dataset.str === undefined || el.dataset.str.length !== str.length) {
+    el.innerHTML = "";
+    for (const ch of str) {
+      if (ch === " ") { const s = document.createElement("span"); s.className = "sep"; s.textContent = " "; el.appendChild(s); continue; }
+      const d = document.createElement("span"); d.className = "digit";
+      const strip = document.createElement("span"); strip.className = "strip";
+      for (let k = 0; k <= 9; k++) { const s = document.createElement("span"); s.textContent = k; strip.appendChild(s); }
+      d.appendChild(strip); el.appendChild(d);
+    }
+    void el.offsetHeight; // start od zer, żeby cyfry się wkręciły
+  }
+  el.dataset.str = str;
+  const strips = el.querySelectorAll(".strip");
+  let j = 0;
+  for (const ch of str) {
+    if (ch === " ") continue;
+    strips[j].style.transitionDelay = (j * 0.06) + "s";
+    strips[j].style.transform = "translateY(" + (-Number(ch) * 1.12) + "em)";
+    j++;
+  }
+}
+
+function bump(card, diff) {
+  card.classList.add("bump");
+  setTimeout(() => card.classList.remove("bump"), 700);
+  const p = document.createElement("div");
+  p.className = "plus";
+  p.textContent = (diff > 0 ? "+" : "") + group(diff);
+  card.appendChild(p);
+  setTimeout(() => p.remove(), 2500);
+}
+
+function updateCard(i, h, info) {
+  const card = $("card" + i);
+  card.querySelector(".name").textContent = info.title;
+  const img = card.querySelector(".avatar");
+  if (info.avatar && img.getAttribute("src") !== info.avatar) img.src = info.avatar;
+  if (!info.avatar) { img.removeAttribute("src"); img.alt = info.title.charAt(0); }
+
+  const n = info.subs;
+  const prevLive = live[h];
+  const prevStored = store.last[h];
+  if (store.date !== todayStr()) { store.date = todayStr(); store.dayStart = {}; }
+  if (store.dayStart[h] === undefined) store.dayStart[h] = n;
+
+  setTier(card, n);
+  renderOdo(card.querySelector(".odo"), n);
+  if (prevLive !== undefined && n !== prevLive) bump(card, n - prevLive);
+
+  const d = n - store.dayStart[h];
+  const t = card.querySelector(".today");
+  t.textContent = d === 0 ? "dziś bez zmian" : (d > 0 ? "▲ +" : "▼ ") + group(d) + " dziś";
+  t.className = "today " + (d > 0 ? "pos" : d < 0 ? "neg" : "");
+
+  const next = MILESTONES.find(m => m > n) || n;
+  const pct = Math.min(100, Math.floor(n / next * 100));
+  card.querySelector(".fill").style.width = pct + "%";
+  card.querySelector(".next").textContent = group(next);
+  card.querySelector(".pct").textContent = pct + "%";
+  card.querySelector(".stats").textContent =
+    (info.approx ? "≈ " : "") + group(info.views) + " wyświetleń · " + group(info.videos) + " filmów";
+
+  // przekroczony próg? (porównanie z ostatnią znaną wartością, także sprzed przeładowania)
+  const before = prevLive !== undefined ? prevLive : prevStored;
+  if (before !== undefined) {
+    const crossed = MILESTONES.filter(m => before < m && n >= m);
+    if (crossed.length) queueCelebration(crossed[crossed.length - 1], info);
+  }
+  live[h] = n;
+  store.last[h] = n;
+  // historia do wykresu (24 h)
+  store.hist = store.hist || {};
+  const hist = (store.hist[h] = (store.hist[h] || []).filter(p => Date.now() - p[0] < 864e5));
+  if (!hist.length || hist[hist.length - 1][1] !== n || Date.now() - hist[hist.length - 1][0] > 9e5) hist.push([Date.now(), n]);
+  drawSpark(card, hist);
+}
+
+function drawSpark(card, hist) {
+  const svg = card.querySelector(".spark"), lab = card.querySelector(".spark-label");
+  const pts = hist.slice();
+  if (pts.length < 2) { svg.style.opacity = 0; lab.style.opacity = 0; return; }
+  svg.style.opacity = 1; lab.style.opacity = 1;
+  const now = Date.now(), t0 = now - 864e5;
+  pts.push([now, pts[pts.length - 1][1]]);
+  const vals = pts.map(p => p[1]);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (hi === lo) { hi += 1; lo -= 1; }
+  const x = t => Math.max(0, (t - t0) / 864e5 * 100);
+  const y = v => 28 - (v - lo) / (hi - lo) * 24;
+  let d = "M" + x(pts[0][0]).toFixed(2) + " " + y(pts[0][1]).toFixed(2);
+  for (let k = 1; k < pts.length; k++) d += " H" + x(pts[k][0]).toFixed(2) + " V" + y(pts[k][1]).toFixed(2);
+  svg.querySelector(".line").setAttribute("d", d);
+  svg.querySelector(".area").setAttribute("d", d + " V30 H" + x(pts[0][0]).toFixed(2) + " Z");
+}
+
+// ---------- celebracja ----------
+const queue = [];
+let celebrating = false;
+function queueCelebration(m, info) { queue.push({ m, info }); if (!celebrating) nextCelebration(); }
+function nextCelebration() {
+  const item = queue.shift();
+  if (!item) { celebrating = false; return; }
+  celebrating = true;
+  const t = tierFor(item.m), ov = $("celebrate");
+  ov.style.setProperty("--c1", t.c1);
+  ov.style.setProperty("--c2", t.c2);
+  const av = $("celAvatar");
+  if (item.info.avatar) { av.src = item.info.avatar; av.style.display = ""; } else av.style.display = "none";
+  $("celNum").textContent = group(item.m);
+  $("celSub").innerHTML = "subskrypcji · <b></b>";
+  $("celSub").querySelector("b").textContent = item.info.title;
+  ov.classList.remove("on"); void ov.offsetWidth; ov.classList.add("on");
+  confetti.start([t.c1, t.c2, "#ffffff"]);
+  setTimeout(() => confetti.burst(), 1600);
+  setTimeout(() => confetti.burst(), 3400);
+  setTimeout(() => {
+    ov.classList.remove("on");
+    setTimeout(nextCelebration, 1200);
+  }, CELEBRATION_SECONDS * 1000);
+}
+
+const confetti = (() => {
+  const cv = $("confetti"), ctx = cv.getContext("2d");
+  let parts = [], colors = [], running = false;
+  function resize() { cv.width = innerWidth; cv.height = innerHeight; }
+  addEventListener("resize", resize); resize();
+  function burst() {
+    const W = cv.width, H = cv.height;
+    for (let k = 0; k < 130; k++) {
+      const left = k % 2 === 0;
+      parts.push({
+        x: left ? -10 : W + 10, y: H * (0.55 + Math.random() * 0.3),
+        vx: (left ? 1 : -1) * (W * (0.006 + Math.random() * 0.014)),
+        vy: -H * (0.018 + Math.random() * 0.02),
+        w: 6 + Math.random() * 8, h: 4 + Math.random() * 6,
+        r: Math.random() * 6, vr: (Math.random() - .5) * .3,
+        c: colors[(Math.random() * colors.length) | 0],
+        life: 0
+      });
+    }
+    if (!running) { running = true; requestAnimationFrame(tick); }
+  }
+  function tick() {
+    const H = cv.height;
+    ctx.clearRect(0, 0, cv.width, H);
+    parts = parts.filter(p => p.y < H + 30 && p.life < 600);
+    for (const p of parts) {
+      p.life++; p.vy += H * 0.00045; p.vx *= 0.985; p.vy *= 0.99;
+      p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r);
+      ctx.fillStyle = p.c;
+      ctx.fillRect(-p.w / 2, -p.h / 2 * Math.abs(Math.cos(p.life * 0.15)), p.w, p.h * Math.abs(Math.cos(p.life * 0.15)) + 1);
+      ctx.restore();
+    }
+    if (parts.length) requestAnimationFrame(tick); else running = false;
+  }
+  return { start(c) { colors = c; burst(); }, burst };
+})();
+
+// ---------- pobieranie danych ----------
+async function fetchChannel(handle) {
+  const url = "https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics,contentDetails" +
+    "&forHandle=" + encodeURIComponent(handle) + "&key=" + encodeURIComponent(API_KEY);
+  const data = await (await fetch(url)).json();
+  if (data.error) throw new Error(data.error.message);
+  if (!data.items || !data.items.length) throw new Error("nie znaleziono kanału");
+  const ch = data.items[0], s = ch.statistics, sn = ch.snippet;
+  const th = sn.thumbnails;
+  let views = Number(s.viewCount), approx = false;
+  // YouTube czasem długo pokazuje 0 wyświetleń kanału – wtedy sumujemy wyświetlenia ostatnich 50 filmów
+  if (!views && Number(s.videoCount) > 0) {
+    try { views = await sumRecentViews(ch.contentDetails.relatedPlaylists.uploads); approx = true; } catch (e) {}
+  }
+  return {
+    title: sn.title,
+    avatar: (th.high || th.medium || th.default).url,
+    subs: s.hiddenSubscriberCount ? 0 : Number(s.subscriberCount),
+    views, approx, videos: Number(s.videoCount)
+  };
+}
+
+const viewsCache = {};
+async function sumRecentViews(uploads) {
+  const c = viewsCache[uploads];
+  if (c && Date.now() - c.t < 15 * 60 * 1000) return c.v; // co 15 min, żeby oszczędzać limit
+  const base = "https://www.googleapis.com/youtube/v3/";
+  const pl = await (await fetch(base + "playlistItems?part=contentDetails&maxResults=50&playlistId=" +
+    uploads + "&key=" + encodeURIComponent(API_KEY))).json();
+  if (pl.error) throw new Error(pl.error.message);
+  const ids = pl.items.map(it => it.contentDetails.videoId).join(",");
+  if (!ids) return 0;
+  const vd = await (await fetch(base + "videos?part=statistics&id=" + ids + "&key=" + encodeURIComponent(API_KEY))).json();
+  if (vd.error) throw new Error(vd.error.message);
+  const v = vd.items.reduce((a, it) => a + Number(it.statistics.viewCount || 0), 0);
+  viewsCache[uploads] = { t: Date.now(), v };
+  return v;
+}
+
+// tryb demo: udawane kanały blisko progów
+const demoData = HANDLES.map((h, i) => ({
+  title: h.replace("@", ""), avatar: "",
+  subs: [96, 994, 9985][i % 3], views: [5400, 88000, 1240000][i % 3], videos: [12, 47, 210][i % 3]
+}));
+if (DEMO) {
+  store.hist = {};
+  HANDLES.forEach((h, i) => {
+    let v = demoData[i].subs - [20, 60, 140][i % 3], arr = [];
+    for (let t = 24; t > 0; t -= 0.5) { v += Math.floor(Math.random() * ([3, 5, 9][i % 3])); arr.push([Date.now() - t * 36e5, Math.min(v, demoData[i].subs)]); }
+    store.hist[h] = arr;
+  });
+}
+function fakeFetch(i) {
+  const d = demoData[i];
+  d.subs += Math.floor(Math.random() * 4);
+  d.views += Math.floor(Math.random() * 200);
+  return Promise.resolve(Object.assign({}, d));
+}
+
+const INTERVAL_MS = (DEMO ? 4 / 60 : REFRESH_MINUTES) * 60 * 1000;
+let nextAt = 0, busy = false, lastError = "";
+
+async function refresh() {
+  if (!DEMO && !API_KEY) { lastError = "Brak klucza API — wpisz go w pliku albo dopisz ?key=TWOJ_KLUCZ do adresu"; return; }
+  busy = true; statusEl.classList.add("loading");
+  stText.textContent = "aktualizuję…";
+  const errors = [];
+  await Promise.all(HANDLES.map(async (h, i) => {
+    try { updateCard(i, h, DEMO ? await fakeFetch(i) : await fetchChannel(h)); }
+    catch (e) { errors.push(h + ": " + e.message); }
+  }));
+  save(store);
+  lastError = errors.length ? "Błąd: " + errors.join(" | ") : "";
+  busy = false; statusEl.classList.remove("loading");
+  nextAt = Date.now() + INTERVAL_MS;
+  tick();
+}
+
+function tick() {
+  if (busy) return;
+  const left = Math.max(0, nextAt - Date.now());
+  if (lastError) { statusEl.classList.add("err"); stText.textContent = lastError; }
+  else {
+    statusEl.classList.remove("err");
+    const sec = Math.ceil(left / 1000);
+    stText.innerHTML = (DEMO ? "TRYB DEMO · " : "") + "aktualizacja za <b>" +
+      Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0") + "</b>";
+  }
+  cdFill.style.transform = "scaleX(" + (left / INTERVAL_MS) + ")";
+  if (left <= 0 && API_KEY) refresh();
+}
+setInterval(tick, 1000);
+
+// tryb nocny
+function nightCheck() {
+  const h = new Date().getHours();
+  const night = params.has("night") || (NIGHT_FROM > NIGHT_TO ? (h >= NIGHT_FROM || h < NIGHT_TO) : (h >= NIGHT_FROM && h < NIGHT_TO));
+  $("night").style.opacity = night ? NIGHT_DIM : 0;
+}
+nightCheck(); setInterval(nightCheck, 60 * 1000);
+
+refresh().then(() => {
+  const test = Number(params.get("test"));
+  if (test) {
+    queueCelebration(test, { title: $("card0").querySelector(".name").textContent, avatar: $("card0").querySelector(".avatar").getAttribute("src") || "" });
+  }
+});
+</script>
+</body>
+</html>
