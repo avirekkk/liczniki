@@ -24,9 +24,9 @@
     pointer-events: none;
     opacity: .55;
   }
-  .blob.b1 { background: radial-gradient(circle, rgba(255,40,80,.35) 0%, rgba(255,40,80,0) 60%); top: -35vw; left: -20vw; animation: drift1 38s ease-in-out infinite alternate; }
-  .blob.b2 { background: radial-gradient(circle, rgba(110,80,255,.32) 0%, rgba(110,80,255,0) 60%); bottom: -40vw; right: -20vw; animation: drift2 44s ease-in-out infinite alternate; }
-  .blob.b3 { background: radial-gradient(circle, rgba(0,200,255,.16) 0%, rgba(0,200,255,0) 60%); top: 10vh; left: 30vw; animation: drift1 52s ease-in-out infinite alternate-reverse; }
+  .blob.b1 { background: radial-gradient(circle, rgba(255,40,80,.35) 0%, rgba(255,40,80,0) 60%); top: -35vw; left: -20vw; }
+  .blob.b2 { background: radial-gradient(circle, rgba(110,80,255,.32) 0%, rgba(110,80,255,0) 60%); bottom: -40vw; right: -20vw; }
+  .blob.b3 { display: none; }
   @keyframes drift1 { to { transform: translate(18vw, 10vh) scale(1.15); } }
   @keyframes drift2 { to { transform: translate(-16vw, -8vh) scale(1.1); } }
 
@@ -45,7 +45,7 @@
     border-radius: 2.4vw;
     background: linear-gradient(165deg, rgba(255,255,255,.075), rgba(255,255,255,.015) 60%);
     border: 1px solid rgba(255,255,255,.08);
-    box-shadow: 0 2vw 4vw rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.08);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.08);
     display: flex; flex-direction: column; align-items: center;
     padding: 3.2vh 1.6vw 2.6vh;
     overflow: hidden;
@@ -75,12 +75,13 @@
   .ring::before {
     content: ""; position: absolute; inset: 0; border-radius: 50%;
     background: conic-gradient(from 0deg, var(--c1), var(--c2), transparent 40%, var(--c1) 70%, var(--c2), var(--c1));
-    animation: spin 7s linear infinite;
+    animation: spin 12s linear infinite;
+    will-change: transform;
   }
   .ring::after {
     content: ""; position: absolute; inset: -1.2vw; border-radius: 50%;
     background: radial-gradient(circle, var(--c1) 0%, transparent 65%);
-    opacity: .22; z-index: -1;
+    opacity: .18; z-index: -1;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
   .avatar {
@@ -136,8 +137,7 @@
   .today.pos { color: #3ddc84; }
   .today.neg { color: #ff5d6c; }
 
-  .spark { width: 86%; height: 9vh; margin-top: auto; overflow: visible; filter: drop-shadow(0 0 .6vw var(--c1)); }
-  .spark path { transition: d 1.5s; }
+  .spark { width: 86%; height: 9vh; margin-top: auto; overflow: visible; }
   .spark-label { width: 86%; text-align: right; font-size: .95vw; color: #505060; letter-spacing: .15vw; margin-top: .3vh; }
   .progress { width: 86%; margin-top: 2.2vh; }
   .bar { height: .75vh; border-radius: 1vh; background: rgba(255,255,255,.08); overflow: hidden; }
@@ -150,11 +150,11 @@
     position: relative; overflow: hidden;
   }
   .fill::after {
-    content: ""; position: absolute; top: 0; bottom: 0; width: 40%;
+    content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 40%;
     background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent);
-    animation: shine 3.5s ease-in-out infinite;
+    animation: shine 3.5s ease-in-out 3; will-change: transform;
   }
-  @keyframes shine { from { left: -40%; } to { left: 140%; } }
+  @keyframes shine { from { transform: translateX(-100%); } to { transform: translateX(350%); } }
   .ptext {
     display: flex; justify-content: space-between;
     margin-top: .9vh;
@@ -209,12 +209,15 @@
   #celebrate.on { opacity: 1; visibility: visible; transition: opacity .6s; }
   #confetti { position: absolute; inset: 0; width: 100%; height: 100%; }
   .rays {
-    position: absolute; width: 140vw; height: 140vw;
+    position: absolute; width: 110vw; height: 110vw; border-radius: 50%;
     background: repeating-conic-gradient(from 0deg, var(--c1) 0deg 4deg, transparent 4deg 18deg);
-    opacity: .1;
-    -webkit-mask: radial-gradient(circle, #000 0%, transparent 55%);
-            mask: radial-gradient(circle, #000 0%, transparent 55%);
-    animation: spin 30s linear infinite;
+    opacity: .09;
+    animation: spin 40s linear infinite;
+    will-change: transform;
+  }
+  .rays-fade {
+    position: absolute; inset: 0;
+    background: radial-gradient(circle at 50% 50%, transparent 15%, rgba(3,3,6,.97) 55%);
   }
   .cel {
     position: relative; text-align: center;
@@ -229,7 +232,7 @@
     width: 11vw; height: 11vw; border-radius: 50%;
     object-fit: cover;
     border: .4vw solid var(--c1);
-    box-shadow: 0 0 4vw var(--c1);
+    box-shadow: 0 0 0 .6vw rgba(255,255,255,.06);
     background: #1d1d28;
   }
   .cel-kicker {
@@ -240,12 +243,9 @@
   .cel-num {
     font-size: 15vw; font-weight: 900; line-height: 1;
     letter-spacing: -.4vw;
-    background: linear-gradient(100deg, var(--c1) 20%, #fff 45%, var(--c2) 55%, var(--c1) 80%);
-    background-size: 250% 100%;
+    background: linear-gradient(100deg, var(--c1) 15%, #fff 50%, var(--c2) 60%, var(--c1) 90%);
     -webkit-background-clip: text; background-clip: text;
     color: transparent;
-    filter: drop-shadow(0 0 2.5vw var(--c1));
-    animation: popIn .9s cubic-bezier(.2,1.5,.4,1) .35s both, sweep 3s linear 1.2s infinite !important;
   }
   @keyframes sweep { from { background-position: 100% 0; } to { background-position: -150% 0; } }
   .cel-sub { margin-top: 1vh; font-size: 2.4vw; color: #d8d8e2; }
@@ -262,7 +262,7 @@
 <div id="night"></div>
 <div id="celebrate">
   <canvas id="confetti"></canvas>
-  <div class="rays"></div>
+  <div class="rays"></div><div class="rays-fade"></div>
   <div class="cel">
     <img class="cel-avatar" id="celAvatar" alt="">
     <div class="cel-kicker">NOWY KAMIEŃ MILOWY</div>
@@ -471,9 +471,13 @@ const sound = (() => {
     o.connect(g); g.connect(master);
     o.start(start); o.stop(start + dur + 0.05);
   }
+  let noiseBuf = null;
   function whoosh(start, dur, vol) {
-    const len = Math.floor(ctx.sampleRate * dur), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    if (!noiseBuf) {
+      const len = Math.floor(ctx.sampleRate * 1), d0 = (noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate)).getChannelData(0);
+      for (let i = 0; i < len; i++) d0[i] = Math.random() * 2 - 1;
+    }
+    const buf = noiseBuf;
     const src = ctx.createBufferSource(); src.buffer = buf;
     const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 0.8;
     f.frequency.setValueAtTime(300, start); f.frequency.exponentialRampToValueAtTime(6000, start + dur);
@@ -554,17 +558,18 @@ function nextCelebration() {
 const confetti = (() => {
   const cv = $("confetti"), ctx = cv.getContext("2d");
   let parts = [], colors = [], running = false;
-  function resize() { cv.width = innerWidth; cv.height = innerHeight; }
+  const SCALE = 0.5; // rysujemy w połowie rozdzielczości – dużo lżej dla Huba
+  function resize() { cv.width = Math.round(innerWidth * SCALE); cv.height = Math.round(innerHeight * SCALE); }
   addEventListener("resize", resize); resize();
   function burst() {
     const W = cv.width, H = cv.height;
-    for (let k = 0; k < 130; k++) {
+    for (let k = 0; k < 70; k++) {
       const left = k % 2 === 0;
       parts.push({
         x: left ? -10 : W + 10, y: H * (0.55 + Math.random() * 0.3),
         vx: (left ? 1 : -1) * (W * (0.006 + Math.random() * 0.014)),
         vy: -H * (0.018 + Math.random() * 0.02),
-        w: 6 + Math.random() * 8, h: 4 + Math.random() * 6,
+        w: 3 + Math.random() * 4, h: 2 + Math.random() * 3,
         r: Math.random() * 6, vr: (Math.random() - .5) * .3,
         c: colors[(Math.random() * colors.length) | 0],
         life: 0
@@ -574,15 +579,16 @@ const confetti = (() => {
   }
   function tick() {
     const H = cv.height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, cv.width, H);
     parts = parts.filter(p => p.y < H + 30 && p.life < 600);
     for (const p of parts) {
       p.life++; p.vy += H * 0.00045; p.vx *= 0.985; p.vy *= 0.99;
       p.x += p.vx; p.y += p.vy; p.r += p.vr;
-      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r);
+      const c = Math.cos(p.r), sn = Math.sin(p.r), k = Math.abs(Math.cos(p.life * 0.15));
+      ctx.setTransform(c, sn, -sn, c, p.x, p.y);
       ctx.fillStyle = p.c;
-      ctx.fillRect(-p.w / 2, -p.h / 2 * Math.abs(Math.cos(p.life * 0.15)), p.w, p.h * Math.abs(Math.cos(p.life * 0.15)) + 1);
-      ctx.restore();
+      ctx.fillRect(-p.w / 2, -p.h / 2 * k, p.w, p.h * k + 1);
     }
     if (parts.length) requestAnimationFrame(tick); else running = false;
   }
